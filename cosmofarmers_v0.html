@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>CosmoFarmers — Final</title>
+<style>
+:root{
+  --bg:#f6fbf5; --panel:#ffffff; --accent:#2a9d8f; --muted:#566; 
+  --soil-fert:#e8fbeb; --soil-clay:#fff7ec; --soil-sand:#fffdfa; --soil-org:#eef6ff;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,Segoe UI,Arial;background:var(--bg);color:#123}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px}
+.logo{font-family:Orbitron, sans-serif;font-weight:700;color:var(--accent);font-size:20px}
+.panel{background:var(--panel);padding:10px;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,0.06)}
+.top-right{margin-left:auto;display:flex;gap:8px;align-items:center}
+#timeBox{min-width:260px;text-align:center}
+#timeBox small{display:block;color:var(--muted);font-size:12px}
+main{display:flex;gap:14px;padding:14px}
+.field-wrap{flex:1;display:flex;flex-direction:column;gap:10px}
+.board{display:grid;grid-template-columns:repeat(7,98px);grid-auto-rows:98px;gap:10px;padding:10px;border-radius:12px}
+.tile{border-radius:10px;border:1px solid rgba(0,0,0,0.06);position:relative;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .18s}
+.tile:hover{transform:translateY(-6px)}
+.tile .title{position:absolute;top:8px;left:8px;font-weight:700;color:#123;font-size:13px}
+.tile .soilBadge{position:absolute;bottom:8px;right:8px;font-size:11px;padding:4px 6px;border-radius:8px;background:rgba(255,255,255,0.9)}
+/* soil styles */
+.soil-fert{background:linear-gradient(#e8fbeb,#dff3de)}
+.soil-clay{background:linear-gradient(#fff7ec,#fde9cf)}
+.soil-sand{background:linear-gradient(#fffdf0,#fff7d8)}
+.soil-org{background:linear-gradient(#eef7ff,#e7f0ff)}
+/* growth visuals */
+.sprout,.leaves,.fruit{position:absolute;bottom:12px;width:64%;height:52%;border-radius:8px;transform-origin:center bottom;transform:scaleY(0);transition:transform .6s ease}
+.sprout{background:linear-gradient(#7fd37d,#3b8b4f)}
+.leaves{background:linear-gradient(#70c973,#2f8b45)}
+.fruit{background:linear-gradient(#ffd27a,#f2b84a)}
+.stage-planted .sprout{transform:scaleY(.7)}
+.stage-growing .sprout{transform:scaleY(.95)}
+.stage-growing .leaves{transform:scaleY(.7)}
+.stage-mature .sprout{transform:scaleY(1)}
+.stage-mature .leaves{transform:scaleY(1)}
+.stage-mature .fruit{transform:scaleY(1)}
+.stage-mature.ready{box-shadow:0 0 22px rgba(255,215,0,0.25);transform:scale(1.03)}
+.ready-effect{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s}
+.stage-mature.ready .ready-effect{opacity:1;background:radial-gradient(circle at 60% 30%, rgba(255,235,150,0.42), transparent 10%), radial-gradient(circle at 40% 70%, rgba(255,215,0,0.12), transparent 12%)}
+
+/* sidebar */
+.sidebar{width:420px;display:flex;flex-direction:column;gap:10px}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select,input[type=range],button{padding:8px;border-radius:8px;border:1px solid #ddd;background:#fff}
+button.primary{background:var(--accent);color:#fff;border:0}
+.section{padding:10px;border-radius:10px;background:var(--panel)}
+.small{font-size:13px;color:var(--muted)}
+.badge{display:inline-block;padding:6px;border-radius:8px;background:#f0f0f0;font-size:13px}
+.modal-backdrop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.35);z-index:60}
+.modal{background:#fff;padding:14px;border-radius:10px;max-width:980px;width:94%;max-height:86%;overflow:auto}
+.stalls{display:flex;gap:8px;flex-wrap:wrap}
+.stall{width:220px;padding:8px;border-radius:8px;border:1px dashed #ddd;background:#fafafa;display:flex;flex-direction:column;gap:6px}
+@media(max-width:1100px){.board{grid-template-columns:repeat(7,76px);grid-auto-rows:76px}.sidebar{width:320px}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">CosmoFarmers</div>
+  <div class="panel" id="timeBox">
+    <div id="gameTime">Year 1 — Month 1 (Jan)</div>
+    <small id="inMonthTimer">00:00</small>
+  </div>
+
+  <div class="top-right">
+    <div class="panel small">Farmcoin: <strong id="farmcoin">300</strong></div>
+    <button id="tipsBtn" title="Tips" style="background:#ff6b6b;color:#fff;border:0;padding:8px;border-radius:8px;font-weight:700">?</button>
+    <button id="shopBtn" class="panel small">Shop</button>
+    <button id="depotBtn" class="panel small">Depot</button>
+  </div>
+</header>
+
+<main>
+  <div class="field-wrap">
+    <div class="panel small"><strong>Field (6 x 7 = 42 plots)</strong></div>
+    <div class="board panel" id="board" aria-label="Farm board"></div>
+    <div class="panel small">Tip: Buy seeds in Shop, plant only if you own seeds (seed pack = 50X). 30s = 1 month.</div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="section">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><strong>Controls</strong></div>
+        <div class="small">Auto-harvest <input type="checkbox" id="autoHarvest" checked></div>
+      </div>
+
+      <div style="margin-top:8px" class="controls">
+        <select id="cropSelect" style="min-width:190px"></select>
+        <button id="plantBtn" class="primary">Plant (use 50X seeds)</button>
+      </div>
+
+      <div style="margin-top:8px" class="controls">
+        <button id="correctFertBtn">Correct Fertilize (20 FC)</button>
+        <button id="wrongFertBtn">Wrong Fertilize (15 FC)</button>
+        <button id="manualHarvestBtn">Manual Harvest Ready</button>
+      </div>
+
+      <div style="margin-top:10px" class="small">
+        Weather:
+        <input id="weatherRange" type="range" min="1" max="10" value="6" />
+        <span id="weatherLabel">6</span><br/>
+        Temp:
+        <input id="tempRange" type="range" min="1" max="10" value="6" />
+        <span id="tempLabel">6</span><br/>
+        Humidity:
+        <input id="humRange" type="range" min="1" max="10" value="6" />
+        <span id="humLabel">6</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <strong>Crop Info (Selected)</strong>
+      <div id="cropInfo" class="small" style="margin-top:8px;line-height:1.35">
+        Select a crop to view its description.
+      </div>
+    </div>
+
+    <div class="section">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>History</strong>
+        <div class="small">
+          <button id="tabPlant" class="badge">Planting</button>
+          <button id="tabHarvest" class="badge">Harvest</button>
+        </div>
+      </div>
+      <div id="plantHistory" style="margin-top:8px; max-height:160px; overflow:auto; font-size:13px"></div>
+      <div id="harvestHistory" style="margin-top:8px; max-height:160px; overflow:auto; font-size:13px; display:none"></div>
+    </div>
+
+    <div class="section">
+      <strong>Depot (Inventory preview)</strong>
+      <div id="inventoryPreview" class="small" style="margin-top:8px">No harvested items yet.</div>
+    </div>
+  </aside>
+</main>
+
+<!-- Tips Modal -->
+<div id="tipsModal" class="modal-backdrop"><div class="modal">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <strong>Tips — Soil & Crop Compatibility (+ Crop scores)</strong>
+    <button id="closeTips">Close</button>
+  </div>
+  <div style="margin-top:8px">
+    <p><strong>Soil blocks (grouped side-by-side):</strong></p>
+    <ul>
+      <li><strong>Fertile (plots 1–10)</strong> — Best for: Barley, Wheat, Corn, Beans</li>
+      <li><strong>Clay (plots 11–20)</strong> — Best for: Chickpea, Lentil, Cotton</li>
+      <li><strong>Sandy (plots 21–30)</strong> — Best for: Tobacco, Watermelon, Tomato</li>
+      <li><strong>Organic (plots 31–42)</strong> — Suitable for all crops (small +5% bonus)</li>
+    </ul>
+    <p><strong>Soil compatibility:</strong> Compatible → <em>+10%</em> yield. NOT compatible → <em>-40%</em>. Organic adds <em>+5%</em>.</p>
+    <h4>Crop scores (X) used in calculations:</h4>
+    <ul id="tipsCropList"></ul>
+    <p><small>Weather slider 1..10 maps to global modifiers: 1:-25% ... 10:+20%.</small></p>
+  </div>
+</div></div>
+
+<!-- Shop Modal -->
+<div id="shopModal" class="modal-backdrop"><div class="modal">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <strong>Shop — Buy seeds & Sell slots</strong>
+    <button id="closeShop">Close</button>
+  </div>
+  <div style="margin-top:10px;display:flex;gap:12px;flex-wrap:wrap">
+    <div style="flex:1;min-width:320px">
+      <div class="small">Buy stalls — each stall sells a seed pack (pack contains 50X seeds rounded)</div>
+      <div id="buyStalls" class="stalls" style="margin-top:8px"></div>
+    </div>
+    <div style="flex:1;min-width:320px">
+      <div class="small">Sell stalls — place a lot (50X units) to sell; after 15s it sells automatically</div>
+      <div id="sellStalls" class="stalls" style="margin-top:8px"></div>
+    </div>
+  </div>
+</div></div>
+
+<!-- Depot Modal -->
+<div id="depotModal" class="modal-backdrop"><div class="modal">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <strong>Depot — Inventory</strong>
+    <button id="closeDepot">Close</button>
+  </div>
+  <div style="margin-top:8px">
+    <div id="depotContents" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
+</div></div>
+
+<script>
+/*
+  CosmoFarmers — Final Single-File Implementation
+  - Followed user's final specs exactly (see code comments).
+  - Copy this file locally and open in browser.
+*/
+
+/* --------------------
+   Game Configuration
+   -------------------- */
+const SECONDS_PER_MONTH = 30; // 30 seconds = 1 month
+const START_YEAR = 1;
+const START_TIME = Date.now(); // reference
+
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+// crop definitions (10 crops)
+const crops = {
+  arpa: {key:'arpa', name:'Barley', score:0.14, desc:'Barley is a hardy cereal used for food and animal feed. Good for temperate climates.', harvestMonth:6, tempRange:[4,5,6,7], humRange:[3,4,5,6,7]},
+  bugday: {key:'bugday', name:'Wheat', score:0.20, desc:'Wheat is a staple for flour and bread production. Prefers temperate conditions.', harvestMonth:7, tempRange:[4,5,6,7], humRange:[4,5,6,7,8]},
+  misir: {key:'misir', name:'Corn', score:0.44, desc:'Corn requires warm weather and steady moisture; harvested in late summer.', harvestMonth:8, tempRange:[5,6,7,8], humRange:[4,5,6,7,8]},
+  nohut: {key:'nohut', name:'Chickpea', score:0.80, desc:'Chickpeas are protein-rich legumes; prefer moderate temps and drier soil.', harvestMonth:5, tempRange:[4,5,6,7], humRange:[3,4,5,6]},
+  mercimek: {key:'mercimek', name:'Lentil', score:0.42, desc:'Lentils are short-season legumes rich in protein and iron.', harvestMonth:4, tempRange:[3,4,5,6], humRange:[3,4,5,6]},
+  fasulye: {key:'fasulye', name:'Beans', score:0.82, desc:'Beans need warm temps and consistent moisture for pods.', harvestMonth:7, tempRange:[5,6,7,8], humRange:[4,5,6,7]},
+  tutun: {key:'tutun', name:'Tobacco', score:1.21, desc:'Tobacco is sensitive and requires warm temperatures and careful curing.', harvestMonth:9, tempRange:[6,7,8,9], humRange:[3,4,5,6]},
+  pamuk: {key:'pamuk', name:'Cotton', score:0.70, desc:'Cotton produces fiber for textiles and benefits from warm climates.', harvestMonth:9, tempRange:[5,6,7,8], humRange:[4,5,6,7]},
+  karpuz: {key:'karpuz', name:'Watermelon', score:0.60, desc:'Watermelon is a summer fruit requiring warmth and ample water.', harvestMonth:7, tempRange:[6,7,8,9], humRange:[6,7,8,9]},
+  domates: {key:'domates', name:'Tomato', score:0.34, desc:'Tomato likes warm, humid conditions and steady water for quality fruit.', harvestMonth:7, tempRange:[5,6,7,8], humRange:[5,6,7,8]}
+};
+
+// weather mapping 1..10 -> percent modifier
+const weatherMap = {1:-0.25,2:-0.2,3:-0.15,4:-0.1,5:-0.05,6:0,7:0.05,8:0.1,9:0.15,10:0.2};
+
+// Soil layout contiguous blocks: 1-10 fertile, 11-20 clay, 21-30 sandy, 31-42 organic
+const SOIL_LAYOUT = Array.from({length:42}, (_,i)=> (i<10?'fertile': i<20?'clay': i<30?'sandy':'organic'));
+const soilFriendly = {fertile:'Fertile', clay:'Clay', sandy:'Sandy', organic:'Organic (+5%)'};
+
+/* --------------------
+   Game State
+   -------------------- */
+let farmcoin = 300;
+let seeds = {};         // seeds[cropKey] = count
+let depot = {};         // depot[cropKey] = units harvested
+let plots = [];         // each plot object
+let autoHarvest = true;
+
+/* --------------------
+   DOM refs
+   -------------------- */
+const boardEl = document.getElementById('board');
+const farmcoinEl = document.getElementById('farmcoin');
+const cropSelect = document.getElementById('cropSelect');
+const plantBtn = document.getElementById('plantBtn');
+const correctFertBtn = document.getElementById('correctFertBtn');
+const wrongFertBtn = document.getElementById('wrongFertBtn');
+const manualHarvestBtn = document.getElementById('manualHarvestBtn');
+const cropInfo = document.getElementById('cropInfo');
+const plantHistoryEl = document.getElementById('plantHistory');
+const harvestHistoryEl = document.getElementById('harvestHistory');
+const tabPlant = document.getElementById('tabPlant');
+const tabHarvest = document.getElementById('tabHarvest');
+const inventoryPreview = document.getElementById('inventoryPreview');
+const tipsBtn = document.getElementById('tipsBtn');
+const tipsModal = document.getElementById('tipsModal');
+const closeTips = document.getElementById('closeTips');
+const tipsCropList = document.getElementById('tipsCropList');
+const shopBtn = document.getElementById('shopBtn');
+const shopModal = document.getElementById('shopModal');
+const closeShop = document.getElementById('closeShop');
+const buyStallsEl = document.getElementById('buyStalls');
+const sellStallsEl = document.getElementById('sellStalls');
+const depotBtn = document.getElementById('depotBtn');
+const depotModal = document.getElementById('depotModal');
+const closeDepot = document.getElementById('closeDepot');
+const depotContents = document.getElementById('depotContents');
+const gameTimeEl = document.getElementById('gameTime');
+const inMonthTimerEl = document.getElementById('inMonthTimer');
+const weatherRange = document.getElementById('weatherRange');
+const tempRange = document.getElementById('tempRange');
+const humRange = document.getElementById('humRange');
+const weatherLabel = document.getElementById('weatherLabel');
+const tempLabel = document.getElementById('tempLabel');
+const humLabel = document.getElementById('humLabel');
+const autoHarvestCb = document.getElementById('autoHarvest');
+
+/* --------------------
+   Helper functions
+   -------------------- */
+function formatMMSS(sec){ const mm = Math.floor(sec/60).toString().padStart(2,'0'); const ss = (sec%60).toString().padStart(2,'0'); return `${mm}:${ss}`; }
+function monthsElapsed(){ return Math.floor((Date.now() - START_TIME)/1000 / SECONDS_PER_MONTH); }
+function getGameDate(){
+  const mElapsed = monthsElapsed();
+  const year = START_YEAR + Math.floor(mElapsed/12);
+  const month = (mElapsed % 12) + 1;
+  const secondsInMonth = Math.floor((Date.now() - START_TIME)/1000) % SECONDS_PER_MONTH;
+  return {year, month, secondsInMonth};
+}
+function seedPackPrice(cropKey){ return Math.max(1, Math.ceil(50 * crops[cropKey].score)); }     // FC per pack
+function seedPackSize(cropKey){ return Math.max(1, Math.round(50 * crops[cropKey].score)); }       // # seeds in pack (50X rounded)
+function lotSize(cropKey){ return Math.max(1, Math.round(50 * crops[cropKey].score)); }             // units required per sell lot (50X units)
+function baseUnits(cropKey){ return Math.max(1, Math.round(100 * crops[cropKey].score)); }         // base units from harvest before multiplier
+
+function updateFarmcoinUI(){ farmcoinEl.textContent = farmcoin; }
+function updateInventoryPreview(){
+  inventoryPreview.innerHTML = '';
+  const any = Object.values(depot).some(q=>q>0);
+  if(!any){ inventoryPreview.textContent = 'No harvested items yet.'; return; }
+  for(const k of Object.keys(crops)){
+    const qty = depot[k] || 0;
+    const seedsQty = seeds[k] || 0;
+    const row = document.createElement('div'); row.innerHTML = `<strong>${crops[k].name}</strong> — Produce: ${qty} units · Seeds: ${seedsQty}`;
+    inventoryPreview.appendChild(row);
+  }
+}
+function updateDepotContents(){
+  depotContents.innerHTML = '';
+  for(const k of Object.keys(crops)){
+    const qty = depot[k] || 0; const s = seeds[k] || 0;
+    const row = document.createElement('div'); row.innerHTML = `<strong>${crops[k].name}</strong> — Produce: ${qty} units · Seeds: ${s}`;
+    depotContents.appendChild(row);
+  }
+}
+
+/* --------------------
+   Populate UI: crop select & tips list
+   -------------------- */
+function populateCropSelect(){
+  cropSelect.innerHTML = '';
+  for(const k in crops){
+    const opt = document.createElement('option'); opt.value = k; opt.textContent = `${crops[k].name} (${k})`;
+    cropSelect.appendChild(opt);
+  }
+  showCropInfo(cropSelect.value);
+}
+populateCropSelect();
+
+function populateTipsCropList(){
+  tipsCropList.innerHTML = '';
+  for(const k in crops){
+    const c = crops[k];
+    const li = document.createElement('li');
+    li.textContent = `${c.name} — X=${c.score} — Harvest: ${c.harvestMonth} (${MONTH_NAMES[c.harvestMonth-1]}), Temp ${c.tempRange.join('-')}, Hum ${c.humRange.join('-')}`;
+    tipsCropList.appendChild(li);
+  }
+}
+populateTipsCropList();
+
+/* --------------------
+   Board & plots creation (42 tiles)
+   -------------------- */
+function createBoard(){
+  boardEl.innerHTML = '';
+  plots = [];
+  for(let i=0;i<42;i++){
+    const tile = document.createElement('div'); tile.className = 'tile panel';
+    const soil = SOIL_LAYOUT[i];
+    tile.classList.add('soil-'+soil);
+    tile.dataset.index = i;
+    tile.innerHTML = `<div class="title">P${i+1}</div>
+      <div class="sprout"></div><div class="leaves"></div><div class="fruit"></div>
+      <div class="soilBadge">${soilFriendly[soil]}</div><div class="ready-effect"></div>`;
+    boardEl.appendChild(tile);
+    const plot = {index:i, soil:soil, el:tile, crop:null, plantedMonth:null, plantedYear:null, correctFert:false, wrongFert:false, ready:false};
+    tile.addEventListener('click', ()=> onTileClick(plot));
+    plots.push(plot);
+  }
+}
+createBoard();
+
+/* --------------------
+   Show crop info
+   -------------------- */
+function showCropInfo(key){
+  const c = crops[key];
+  if(!c){ cropInfo.innerHTML = 'Select a crop.'; return; }
+  const ideal1 = ((c.harvestMonth + 10) % 12) + 1;
+  const ideal2 = ((c.harvestMonth + 11) % 12) + 1;
+  cropInfo.innerHTML = `<strong>${c.name}</strong> — ${c.desc}
+    <br/><br/><em>Harvest month:</em> ${c.harvestMonth} (${MONTH_NAMES[c.harvestMonth-1]})
+    <br/><em>Best planting months:</em> ${ideal1} - ${ideal2}
+    <br/><em>Temp range (1-10):</em> ${c.tempRange.join(', ')}
+    <br/><em>Humidity range (1-10):</em> ${c.humRange.join(', ')}`;
+}
+cropSelect.addEventListener('change', ()=> showCropInfo(cropSelect.value));
+
+/* --------------------
+   Planting logic
+   - planting consumes a seed pack size (50X rounded) from seeds[]
+   - if no seeds, alert user
+   -------------------- */
+function onTileClick(plot){
+  const selected = cropSelect.value;
+  if(!selected){ alert('Select a crop first.'); return; }
+  // check seeds available
+  const packSize = seedPackSize(selected);
+  if(!(seeds[selected] && seeds[selected] >= packSize)){
+    alert('You don\'t have enough seeds. Buy a seed pack from the Shop (50X seeds).');
+    return;
+  }
+  if(plot.crop){
+    // show plot info
+    alert(`Plot ${plot.index+1} already has ${crops[plot.crop].name}.`);
+    return;
+  }
+  // consume seeds and plant
+  seeds[selected] -= packSize;
+  plot.crop = selected;
+  const g = getGameDate();
+  plot.plantedMonth = g.month; plot.plantedYear = g.year; plot.correctFert=false; plot.wrongFert=false; plot.ready=false;
+  plot.el.classList.remove('stage-mature','stage-growing'); plot.el.classList.add('stage-planted');
+  plot.el.querySelector('.title').textContent = `${crops[selected].name}`;
+  logPlant(`Planted ${crops[selected].name} on P${plot.index+1} (Seeds used: ${packSize})`);
+  updateInventoryPreview();
+}
+
+/* --------------------
+   Fertilize actions (prompt for plot)
+   Correct cost 20 FC (+15%), Wrong cost 15 FC (-15%)
+   -------------------- */
+function applyCorrectFertilizeTo(plot){
+  if(!plot.crop){ alert('No crop here.'); return; }
+  if(plot.correctFert || plot.wrongFert){ alert('Fertilizer already applied.'); return; }
+  if(farmcoin < 20){ alert('Not enough Farmcoin (20 required).'); return; }
+  farmcoin -= 20; updateFarmcoinUI();
+  plot.correctFert = true;
+  plot.el.style.boxShadow = 'inset 0 0 0 3px rgba(90,200,120,0.12)';
+  logPlant(`Correct fertilize applied to ${crops[plot.crop].name} on P${plot.index+1} (-20 FC)`);
+}
+function applyWrongFertilizeTo(plot){
+  if(!plot.crop){ alert('No crop here.'); return; }
+  if(plot.correctFert || plot.wrongFert){ alert('Fertilizer already applied.'); return; }
+  if(farmcoin < 15){ alert('Not enough Farmcoin (15 required).'); return; }
+  farmcoin -= 15; updateFarmcoinUI();
+  plot.wrongFert = true;
+  plot.el.style.boxShadow = 'inset 0 0 0 3px rgba(255,120,120,0.10)';
+  logPlant(`Wrong fertilize applied to ${crops[plot.crop].name} on P${plot.index+1} (-15 FC)`);
+}
+
+/* --------------------
+   Harvest calculation
+   - computeBonuses returns multiplier and breakdown
+   - harvestPlot adds units to depot (no immediate FC). Units = round(100 * X * multiplier)
+   -------------------- */
+function computeBonuses(plot){
+  const c = crops[plot.crop];
+  let fertBonus = 0;
+  if(plot.correctFert) fertBonus += 0.15;
+  if(plot.wrongFert) fertBonus -= 0.15;
+  // soil compatibility & organic
+  let soilBonus = 0;
+  const soil = plot.soil; const key = plot.crop;
+  const compatible = ( (soil==='fertile' && ['arpa','bugday','misir','fasulye'].includes(key)) ||
+                       (soil==='clay' && ['nohut','mercimek','pamuk'].includes(key)) ||
+                       (soil==='sandy' && ['tutun','karpuz','domates'].includes(key)) ||
+                       (soil==='organic') );
+  if(soil==='organic') soilBonus += 0.05;
+  if(compatible) soilBonus += 0.10; else soilBonus -= 0.40;
+  // timing: plantedMonth must be ideal1 or ideal2
+  const ideal1 = ((c.harvestMonth + 10) % 12) + 1; const ideal2 = ((c.harvestMonth + 11) % 12) + 1;
+  let timingBonus = 0;
+  if(plot.plantedMonth === ideal1 || plot.plantedMonth === ideal2) timingBonus += 0.10; else timingBonus -= 0.05;
+  // temp & humidity
+  const t = Number(tempRange.value); const h = Number(humRange.value);
+  let tempBonus = 0; let humBonus = 0;
+  if(c.tempRange.includes(t)) tempBonus += 0.15;
+  else if(t < Math.min(...c.tempRange)) tempBonus -= 0.10;
+  else tempBonus -= 0.15;
+  if(c.humRange.includes(h)) humBonus += 0.15;
+  else if(h < Math.min(...c.humRange)) humBonus -= 0.10;
+  else humBonus -= 0.15;
+  // weather
+  const wv = Number(weatherRange.value); const weatherMod = weatherMap[wv] || 0;
+  const total = 1 + fertBonus + soilBonus + timingBonus + tempBonus + humBonus + weatherMod;
+  return {total: Math.max(0, total), breakdown:{fertBonus,soilBonus,timingBonus,tempBonus,humBonus,weatherMod}};
+}
+
+function harvestPlot(plot, auto=false){
+  if(!plot.crop) return;
+  const key = plot.crop; const c = crops[key];
+  const {total, breakdown} = computeBonuses(plot);
+  const base = baseUnits(key); // 100 * X rounded
+  const units = Math.max(0, Math.round(base * total));
+  depot[key] = (depot[key]||0) + units;
+  logHarvest(`Harvested ${c.name} from P${plot.index+1}: +${units} units (mult x ${total.toFixed(2)})`);
+  // reset plot
+  plot.crop = null; plot.plantedMonth = null; plot.plantedYear = null; plot.correctFert=false; plot.wrongFert=false; plot.ready=false;
+  plot.el.classList.remove('stage-planted','stage-growing','stage-mature','ready');
+  plot.el.style.boxShadow = '';
+  plot.el.querySelector('.title').textContent = `P${plot.index+1}`;
+  updateInventoryPreview();
+}
+
+/* --------------------
+   Time tick: update time UI and on month change, mark ready plots & auto-harvest if enabled
+   -------------------- */
+function updateTimeUI(){
+  const g = getGameDate();
+  gameTimeEl.textContent = `Year ${g.year} — Month ${g.month} (${MONTH_NAMES[g.month-1]})`;
+  inMonthTimerEl.textContent = formatMMSS(g.secondsInMonth);
+}
+let lastMonth = null;
+function tick(){
+  updateTimeUI();
+  weatherLabel.textContent = weatherRange.value;
+  tempLabel.textContent = tempRange.value;
+  humLabel.textContent = humRange.value;
+  const g = getGameDate();
+  const curMonth = g.month;
+  if(lastMonth === null) lastMonth = curMonth;
+  if(curMonth !== lastMonth){
+    // month advanced
+    plots.forEach(p=>{
+      if(p.crop){
+        const c = crops[p.crop];
+        if(c.harvestMonth === curMonth){
+          // ready for harvest
+          p.ready = true;
+          p.el.classList.remove('stage-planted','stage-growing'); p.el.classList.add('stage-mature','ready');
+          logPlant(`Plot P${p.index+1} with ${c.name} is ready (Month ${curMonth}).`);
+          if(autoHarvestCb.checked){
+            harvestPlot(p,true);
+          }
+        } else {
+          // not harvest month — progress growth
+          p.el.classList.remove('stage-planted','stage-growing','stage-mature'); p.el.classList.add('stage-growing');
+        }
+      }
+    });
+    lastMonth = curMonth;
+  }
+}
+setInterval(tick,1000);
+tick();
+
+/* --------------------
+   Logging & History UI
+   -------------------- */
+function logPlant(text){ const d=document.createElement('div'); d.textContent=`[${new Date().toLocaleTimeString()}] ${text}`; plantHistoryEl.prepend(d); }
+function logHarvest(text){ const d=document.createElement('div'); d.textContent=`[${new Date().toLocaleTimeString()}] ${text}`; harvestHistoryEl.prepend(d); }
+
+/* --------------------
+   Buttons: plant, fertilize prompts, manual harvest
+   -------------------- */
+plantBtn.addEventListener('click', ()=>{
+  // plant on first empty plot
+  const selected = cropSelect.value;
+  if(!selected){ alert('Select crop first'); return; }
+  const packSize = seedPackSize(selected);
+  if(!(seeds[selected] && seeds[selected] >= packSize)){ alert('You have no seeds for that crop. Buy seeds from the Shop.'); return; }
+  const p = plots.find(pl=>!pl.crop);
+  if(!p){ alert('No empty plots'); return; }
+  // consume seeds & plant
+  seeds[selected] -= packSize;
+  p.crop = selected;
+  const g = getGameDate(); p.plantedMonth = g.month; p.plantedYear = g.year; p.correctFert=false; p.wrongFert=false; p.ready=false;
+  p.el.classList.remove('stage-mature','stage-growing'); p.el.classList.add('stage-planted');
+  p.el.querySelector('.title').textContent = `${crops[selected].name}`;
+  logPlant(`Planted ${crops[selected].name} on P${p.index+1} (Seeds used: ${packSize})`);
+  updateInventoryPreview();
+});
+
+correctFertBtn.addEventListener('click', ()=>{
+  const idx = prompt('Which plot? (1-42)'); const n = parseInt(idx);
+  if(isNaN(n) || n<1 || n>42){ alert('Invalid plot'); return; }
+  applyCorrectFertilizeTo(plots[n-1]);
+});
+wrongFertBtn.addEventListener('click', ()=>{
+  const idx = prompt('Which plot? (1-42)'); const n = parseInt(idx);
+  if(isNaN(n) || n<1 || n>42){ alert('Invalid plot'); return; }
+  applyWrongFertilizeTo(plots[n-1]);
+});
+manualHarvestBtn.addEventListener('click', ()=>{
+  let any=false;
+  plots.forEach(p=>{ if(p.ready && p.crop){ harvestPlot(p,false); any=true; }});
+  if(!any) alert('No ready plots to harvest.');
+});
+
+/* --------------------
+   Shop: buy stalls and sell stalls
+   - Buy: each stall sells a seed pack: price = ceil(50 * X) FC ; pack size = round(50*X) seeds
+   - Sell: each stall can accept a lot of size = round(50*X) units; after 15s it sells for:
+       revenue = round( lotSize * (X * 1.4) )
+   -------------------- */
+function openModal(el){ el.style.display = 'flex'; }
+function closeModal(el){ el.style.display = 'none'; }
+
+tipsBtn.addEventListener('click', ()=> openModal(tipsModal));
+closeTips.addEventListener('click', ()=> closeModal(tipsModal));
+shopBtn.addEventListener('click', ()=> { populateShop(); openModal(shopModal); });
+closeShop.addEventListener('click', ()=> closeModal(shopModal));
+depotBtn.addEventListener('click', ()=> { updateDepotContents(); openModal(depotModal); });
+closeDepot.addEventListener('click', ()=> closeModal(depotModal));
+
+function populateShop(){
+  buyStallsEl.innerHTML = ''; sellStallsEl.innerHTML = '';
+  const keys = Object.keys(crops);
+  for(let i=0;i<10;i++){
+    const k = keys[i % keys.length];
+    const cost = seedPackPrice(k); const pack = seedPackSize(k);
+    const stall = document.createElement('div'); stall.className='stall';
+    stall.innerHTML = `<strong>${crops[k].name}</strong><div class="small">Seed pack: ${pack} seeds</div><div class="small">Price: ${cost} FC</div>`;
+    const btn = document.createElement('button'); btn.textContent='Buy Pack';
+    btn.addEventListener('click', ()=> {
+      if(farmcoin < cost){ alert('Not enough Farmcoin'); return; }
+      farmcoin -= cost; updateFarmcoinUI();
+      seeds[k] = (seeds[k]||0) + pack;
+      logPlant(`Bought ${pack} ${crops[k].name} seeds for ${cost} FC`);
+      updateInventoryPreview();
+      populateShop();
+    });
+    stall.appendChild(btn);
+    buyStallsEl.appendChild(stall);
+  }
+  // sell stalls
+  for(let i=0;i<10;i++){
+    const slot = document.createElement('div'); slot.className='stall'; slot.dataset.busy='0';
+    slot.innerHTML = `<div class="small">Sell Slot ${i+1}</div><div id="slotInfo${i}" class="small">Empty</div>`;
+    const btn = document.createElement('button'); btn.textContent='Place Lot to Sell';
+    btn.addEventListener('click', ()=> handlePlaceSell(i));
+    slot.appendChild(btn);
+    sellStallsEl.appendChild(slot);
+  }
+}
+
+function handlePlaceSell(slotIndex){
+  const slotEl = sellStallsEl.children[slotIndex];
+  if(slotEl.dataset.busy === '1'){ alert('Slot busy'); return; }
+  // ask which crop to sell
+  const keys = Object.keys(crops);
+  const choice = prompt('Which crop do you want to place for selling? (enter key, e.g., arpa, bugday, misir...) \nAvailable in depot:\n' + keys.map(k=>`${k}: ${depot[k]||0}`).join('\n'));
+  if(!choice || !crops[choice]){ alert('Invalid crop key'); return; }
+  const required = lotSize(choice);
+  const avail = depot[choice] || 0;
+  if(avail < required){ alert(`Not enough ${crops[choice].name} in Depot. Need ${required} units.`); return; }
+  // reserve units
+  depot[choice] -= required; updateInventoryPreview();
+  slotEl.dataset.busy='1';
+  const info = slotEl.querySelector(`#slotInfo${slotIndex}`);
+  if(info) info.textContent = `Selling ${crops[choice].name} (${required} units) — 15s`;
+  logPlant(`Placed ${required} ${crops[choice].name} in Sell Slot ${slotIndex+1}.`);
+  // after 15s complete sale
+  setTimeout(()=>{
+    const revenue = Math.round(required * (crops[choice].score * 1.4));
+    farmcoin += revenue; updateFarmcoinUI();
+    slotEl.dataset.busy='0';
+    if(info) info.textContent = 'Empty';
+    logPlant(`Sell Slot ${slotIndex+1} sold ${crops[choice].name} for ${revenue} FC.`);
+  }, 15000);
+}
+
+/* --------------------
+   Utility: display harvest/plant history toggles
+   -------------------- */
+tabPlant.addEventListener('click', ()=>{ tabPlant.classList.add('badge'); tabHarvest.classList.remove('badge'); plantHistoryEl.style.display='block'; harvestHistoryEl.style.display='none'; });
+tabHarvest.addEventListener('click', ()=>{ tabHarvest.classList.add('badge'); tabPlant.classList.remove('badge'); harvestHistoryEl.style.display='block'; plantHistoryEl.style.display='none'; });
+
+/* --------------------
+   Update UI wrappers
+   -------------------- */
+function updateFarmcoinUI(){ farmcoinEl.textContent = farmcoin; }
+function updateInventoryPreviewUI(){ updateInventoryPreview(); updateDepotContents(); }
+
+/* --------------------
+   Seed / depot initialization
+   -------------------- */
+for(const k in crops){ seeds[k]=0; depot[k]=0; }
+
+/* --------------------
+   Weather / sliders update
+   -------------------- */
+function updateEnvLabels(){ weatherLabel.textContent = weatherRange.value; tempLabel.textContent = tempRange.value; humLabel.textContent = humRange.value; }
+weatherRange.addEventListener('input', updateEnvLabels);
+tempRange.addEventListener('input', updateEnvLabels);
+humRange.addEventListener('input', updateEnvLabels);
+updateEnvLabels();
+
+/* --------------------
+   Init UI & state
+   -------------------- */
+updateFarmcoinUI();
+populateCropSelect();
+populateShop();
+updateInventoryPreview();
+
+/* --------------------
+   End of script
+   -------------------- */
+</script>
+</body>
+</html>
